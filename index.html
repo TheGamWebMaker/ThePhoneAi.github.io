@@ -1,0 +1,861 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>74B OS 3.0</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;
+background:radial-gradient(ellipse at top,#172c45,#060910 75%);
+color:white;
+font-family:system-ui,sans-serif;
+min-height:100dvh;
+display:flex;
+align-items:center;
+justify-content:center;
+}
+button,input{font:inherit}
+button{
+cursor:pointer;
+color:white;
+border:1px solid #ffffff20;
+background:#25374e;
+padding:12px;
+border-radius:12px;
+}
+button:hover{background:#354d68}
+button:disabled{opacity:.5;cursor:wait}
+.layout{
+display:flex;
+align-items:center;
+gap:35px;
+padding:20px;
+}
+.panel{width:260px}
+.panel h1{font-size:42px;margin:0}
+.panel p{color:#9caec3;line-height:1.6}
+.phone{
+width:365px;
+max-width:94vw;
+border:5px solid #475569;
+background:#080d16;
+border-radius:42px;
+padding:12px;
+box-shadow:0 25px 80px #0009;
+}
+.statusbar{
+display:flex;
+justify-content:space-between;
+align-items:center;
+font-size:12px;
+padding:4px 8px 12px;
+}
+.camera{
+background:black;
+width:85px;
+height:22px;
+border-radius:20px;
+}
+#screen{
+height:490px;
+max-height:60dvh;
+overflow:auto;
+border-radius:24px;
+padding:16px;
+background:linear-gradient(145deg,#17456a,#131b37,#30244d);
+}
+.face{
+font-size:65px;
+text-align:center;
+color:#80efff;
+margin:20px 0;
+text-shadow:0 0 24px #67e8f966;
+}
+.center{text-align:center}
+.muted{color:#a8bbd0;font-size:12px}
+.apps{
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:15px;
+margin-top:25px;
+}
+.app{
+border:0;
+background:transparent;
+padding:0;
+font-size:12px;
+}
+.app span{
+display:grid;
+place-items:center;
+height:62px;
+font-size:30px;
+border-radius:18px;
+background:#ffffff20;
+margin-bottom:6px;
+}
+.dock{
+display:flex;
+gap:6px;
+margin-top:12px;
+}
+.dock button{flex:1;font-size:12px;padding:10px 4px}
+.bar{
+width:100px;
+height:4px;
+background:#9ba8ba;
+border-radius:10px;
+margin:12px auto 2px;
+}
+.bubble{
+background:#273c57;
+padding:12px;
+border-radius:15px;
+margin:10px 0;
+white-space:pre-wrap;
+overflow-wrap:anywhere;
+font-size:14px;
+}
+.outgoing{
+background:#1764b0;
+margin-left:25px;
+}
+form{
+display:flex;
+gap:6px;
+margin-top:10px;
+}
+input{
+min-width:0;
+flex:1;
+border:1px solid #354c66;
+background:#142338;
+color:white;
+border-radius:12px;
+padding:10px;
+}
+progress{width:100%;height:8px}
+#status{
+font-size:12px;
+color:#a8bbd0;
+overflow-wrap:anywhere;
+margin:10px 0;
+}
+#start{width:100%;background:#1676d2}
+canvas{
+width:100%;
+background:#091525;
+border-radius:12px;
+}
+[hidden]{display:none!important}
+@media(max-width:700px){
+.layout{flex-direction:column;padding:10px;gap:12px}
+.panel{width:min(365px,94vw)}
+.panel h1{font-size:24px}
+.panel p{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+<aside class="panel">
+<h1>74B<span style="color:#67e8f9">.</span></h1>
+<p>Your autonomous digital companion.</p>
+
+<button id="start">Initialize AI brain</button>
+
+<progress id="progress" max="1" value="0"></progress>
+
+<div id="status">AI brain offline</div>
+
+<button id="control" style="width:100%">
+Take control
+</button>
+
+<p class="muted">
+Free local AI. No API key required.
+Virtual friends and simulated activities.
+</p>
+</aside>
+
+<div class="phone">
+
+<div class="statusbar">
+<span id="clock">12:00</span>
+<div class="camera"></div>
+<span id="battery">100%</span>
+</div>
+
+<div id="screen"></div>
+
+<form id="form" hidden>
+<input id="message" placeholder="Message..." maxlength="1000" autocomplete="off">
+<button>➤</button>
+</form>
+
+<div class="dock">
+<button id="home">⌂ Home</button>
+<button id="pause">Pause</button>
+<button id="charge">Charge</button>
+</div>
+
+<div class="bar"></div>
+
+</div>
+</div>
+
+<script type="module">
+
+const $ = id => document.getElementById(id);
+
+let engine = null;
+let busy = false;
+let manual = false;
+let paused = false;
+let charging = false;
+let battery = 100;
+let app = "Home";
+let version = 0;
+
+const friends = ["Pixel","Nova","Byte"];
+
+let memory = {
+You:[],
+Pixel:[],
+Nova:[],
+Byte:[],
+Diary:[]
+};
+
+try{
+const saved = JSON.parse(
+localStorage.getItem("74b-memory-v3") || "null"
+);
+if(saved){
+for(const key of Object.keys(memory)){
+if(Array.isArray(saved[key])){
+memory[key] = saved[key].slice(-80);
+}
+}
+}
+}catch{}
+
+function save(){
+try{
+localStorage.setItem(
+"74b-memory-v3",
+JSON.stringify(memory)
+);
+}catch{}
+}
+
+function add(key,who,text){
+memory[key].push({
+who,
+text:String(text)
+});
+memory[key] = memory[key].slice(-80);
+save();
+if(app === key) render();
+}
+
+function status(text){
+$("status").textContent = text;
+}
+
+function open(name){
+app = name;
+render();
+}
+
+function element(tag,text,parent,cls){
+const e = document.createElement(tag);
+e.textContent = text;
+if(cls) e.className = cls;
+parent.append(e);
+return e;
+}
+
+function makeButton(parent,text,fn){
+const b = element("button",text,parent);
+b.onclick = fn;
+return b;
+}
+
+function render(){
+
+const s = $("screen");
+
+s.replaceChildren();
+
+$("form").hidden =
+paused || charging ||
+!["You",...friends].includes(app);
+
+if(charging || paused || battery === 0){
+
+element(
+"div",
+charging ? "⚡" : paused ? "Ⅱ" : "0%",
+s,
+"face"
+);
+
+element(
+"h2",
+charging ? "Charging" :
+paused ? "Paused" : "Battery empty",
+s,
+"center"
+);
+
+return;
+}
+
+if(app === "Home"){
+
+element("div","^ ‿ ^",s,"face");
+
+element("h2","74B OS 3.0",s,"center");
+
+element(
+"p",
+manual ? "Manual control" :
+engine ? "● Autonomous mode" :
+"Waiting for AI brain",
+s,
+"center muted"
+);
+
+const grid = element("div","",s,"apps");
+
+const apps = [
+["You","💬","Messages"],
+["Pixel","👾","Pixel"],
+["Nova","🌟","Nova"],
+["Byte","🤖","Byte"],
+["Game","🎮","Games"],
+["Diary","📓","Diary"],
+["Settings","⚙️","Settings"]
+];
+
+for(const [name,icon,label] of apps){
+
+const b = element("button","",grid,"app");
+
+element("span",icon,b);
+element("div",label,b);
+
+b.onclick = ()=>open(name);
+}
+
+return;
+}
+
+if(app === "Settings"){
+
+element("h2","Settings",s);
+
+element(
+"p",
+manual ? "Manual mode enabled" :
+"Autonomous mode enabled",
+s
+);
+
+makeButton(s,"Switch control mode",toggleControl);
+
+element("p","Memory is saved on this device.",s,"muted");
+
+makeButton(s,"Clear saved conversations",()=>{
+
+if(!confirm("Delete all saved conversations?")) return;
+
+version++;
+engine?.interruptGenerate?.();
+
+for(const key of Object.keys(memory)){
+memory[key] = [];
+}
+
+save();
+render();
+});
+
+return;
+}
+
+if(app === "Game"){
+
+element("h2","Pixel Runner",s);
+
+element(
+"p",
+manual ? "Tap Jump or press Space" :
+"Automatic gameplay",
+s,
+"muted"
+);
+
+const c = element("canvas","",s);
+
+c.id = "game";
+c.width = 320;
+c.height = 240;
+
+makeButton(s,"Jump / Retry",jump);
+
+return;
+}
+
+element(
+"h2",
+app === "You" ? "Messages" : app,
+s
+);
+
+if(friends.includes(app)){
+element("p","Fictional AI friend",s,"muted");
+}
+
+for(const m of memory[app]){
+
+element(
+"div",
+m.who + ": " + m.text,
+s,
+"bubble" + (
+m.who === "You" ||
+m.who === "74B (manual)"
+? " outgoing" : ""
+)
+);
+}
+
+if(!memory[app].length){
+element("p","No messages yet.",s,"muted");
+}
+
+s.scrollTop = s.scrollHeight;
+}
+
+// REAL BROWSER AI
+
+$("start").onclick = async ()=>{
+
+if(!navigator.gpu){
+status("WebGPU unavailable. Try updated Edge or Chrome.");
+return;
+}
+
+$("start").disabled = true;
+
+try{
+
+const {CreateMLCEngine} = await import(
+"https://esm.run/@mlc-ai/web-llm"
+);
+
+engine = await CreateMLCEngine(
+"Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+{
+initProgressCallback:p=>{
+$("progress").value = p.progress;
+status(p.text);
+}
+}
+);
+
+status("AI online");
+$("start").textContent = "Brain online";
+render();
+
+}catch(e){
+
+status("AI failed to load: " + e.message);
+$("start").disabled = false;
+
+}
+};
+
+async function think(prompt,role="74B",history=[]){
+
+const result = await engine.chat.completions.create({
+
+messages:[
+{
+role:"system",
+content:
+"You are " + role +
+", a fictional digital companion inside 74B OS. " +
+"Be friendly, creative, casual and concise. " +
+"Generate original responses. " +
+"Do not claim to perform real external actions. " +
+"Do not request private information."
+},
+...history,
+{
+role:"user",
+content:prompt
+}
+],
+
+temperature:0.8,
+max_tokens:120
+
+});
+
+return result.choices[0].message.content || "";
+}
+
+function available(){
+return engine && !busy &&
+!paused && !charging && battery > 0;
+}
+
+async function task(fn){
+
+if(!available()) return;
+
+busy = true;
+
+const token = version;
+
+status("Thinking...");
+
+try{
+
+await fn(()=>token === version &&
+!paused && !charging);
+
+status(
+paused ? "Paused" :
+charging ? "Charging" :
+"AI online"
+);
+
+}catch(e){
+
+status("AI error: " + e.message);
+
+}finally{
+
+busy = false;
+
+}
+}
+
+// MESSAGING
+
+$("form").onsubmit = e=>{
+
+e.preventDefault();
+
+const text = $("message").value.trim();
+const target = app;
+
+if(!text || !memory[target]) return;
+
+if(!available()){
+status("Start the AI brain or wait until ready.");
+return;
+}
+
+const role = target === "You" ? "74B" : target;
+
+const history = memory[target].slice(-10).map(m=>({
+role:m.who === role ? "assistant" : "user",
+content:m.text
+}));
+
+$("message").value = "";
+
+add(
+target,
+target === "You" ? "You" : "74B (manual)",
+text
+);
+
+task(async valid=>{
+
+const reply = await think(text,role,history);
+
+if(valid()) add(target,role,reply);
+
+});
+
+};
+
+// MANUAL AND AUTONOMOUS CONTROL
+
+function toggleControl(){
+
+manual = !manual;
+version++;
+
+engine?.interruptGenerate?.();
+
+$("control").textContent =
+manual ? "Return control" : "Take control";
+
+status(manual ? "Manual control" : "Autonomous mode");
+
+render();
+
+}
+
+$("control").onclick = toggleControl;
+
+$("home").onclick = ()=>open("Home");
+
+$("pause").onclick = ()=>{
+
+paused = !paused;
+version++;
+
+if(paused) engine?.interruptGenerate?.();
+
+$("pause").textContent =
+paused ? "Resume" : "Pause";
+
+status(paused ? "Paused" : "Resumed");
+
+render();
+
+};
+
+$("charge").onclick = ()=>{
+
+charging = !charging;
+version++;
+
+if(charging) engine?.interruptGenerate?.();
+
+$("charge").textContent =
+charging ? "Wake" : "Charge";
+
+render();
+
+};
+
+// AI AUTONOMOUS ACTIVITIES
+
+setInterval(()=>{
+
+if(manual || document.hidden || !available()) return;
+
+task(async valid=>{
+
+const recent = memory.Diary
+.slice(-3)
+.map(m=>m.text)
+.join("; ");
+
+const decision = await think(
+"Choose your next virtual activity. " +
+"Return one word: YOU, PIXEL, NOVA, BYTE, GAME, DIARY. " +
+"Recent activities: " + recent
+);
+
+if(!valid()) return;
+
+const choices = {
+YOU:"You",
+PIXEL:"Pixel",
+NOVA:"Nova",
+BYTE:"Byte",
+GAME:"Game",
+DIARY:"Diary"
+};
+
+const word = decision.toUpperCase()
+.match(/\b(YOU|PIXEL|NOVA|BYTE|GAME|DIARY)\b/)?.[0];
+
+const target = choices[word] || "Diary";
+
+open(target);
+
+if(target === "Game"){
+resetGame();
+return;
+}
+
+const text = await think(
+target === "Diary"
+? "Write a short imaginative diary entry about your virtual activities."
+: "Write an original friendly message to " + target +
+". Recent conversation: " +
+memory[target].slice(-4).map(m=>m.text).join("; ")
+);
+
+if(!valid()) return;
+
+add(target,"74B",text);
+
+if(friends.includes(target)){
+
+const reply = await think(text,target);
+
+if(valid()) add(target,target,reply);
+
+}
+
+});
+
+},45000);
+
+// CLOCK AND VIRTUAL BATTERY
+
+setInterval(()=>{
+
+$("clock").textContent =
+new Date().toLocaleTimeString([],{
+hour:"2-digit",
+minute:"2-digit"
+});
+
+if(charging && !paused){
+battery = Math.min(100,battery+1);
+}
+
+$("battery").textContent = battery + "%";
+
+},1000);
+
+setInterval(()=>{
+
+if(engine && !charging && !paused){
+
+battery = Math.max(0,battery-1);
+
+if(battery === 0){
+version++;
+engine?.interruptGenerate?.();
+render();
+}
+
+}
+
+},90000);
+
+// PIXEL RUNNER GAME
+
+let y = 0;
+let velocity = 0;
+let obstacle = 320;
+let score = 0;
+let dead = false;
+let last = 0;
+
+function resetGame(){
+y = 0;
+velocity = 0;
+obstacle = 320;
+score = 0;
+dead = false;
+}
+
+function jump(){
+
+if(paused || charging || battery === 0) return;
+
+if(dead){
+resetGame();
+return;
+}
+
+if(y === 0) velocity = 9;
+
+}
+
+document.addEventListener("keydown",e=>{
+
+if(app === "Game" && e.code === "Space"){
+e.preventDefault();
+jump();
+}
+
+});
+
+function frame(time){
+
+requestAnimationFrame(frame);
+
+const dt = Math.min(
+2,(time-last)/16.67 || 1
+);
+
+last = time;
+
+const c = $("game");
+
+if(!c || paused || charging || document.hidden) return;
+
+if(!dead){
+
+if(!manual && obstacle < 130 && obstacle > 65 && y === 0){
+jump();
+}
+
+y = Math.max(0,y+velocity*dt);
+velocity -= 0.48*dt;
+
+if(y === 0) velocity = 0;
+
+obstacle -= 3.2*dt;
+
+if(obstacle < -25){
+obstacle = 320;
+score++;
+}
+
+if(obstacle < 62 && obstacle+22 > 40 && y < 25){
+dead = true;
+}
+
+}
+
+const g = c.getContext("2d");
+
+g.fillStyle = "#091525";
+g.fillRect(0,0,320,240);
+
+g.fillStyle = "#163d59";
+g.fillRect(0,205,320,35);
+
+g.fillStyle = "#67e8f9";
+g.fillRect(40,183-y,22,22);
+
+g.fillStyle = "#fb7185";
+g.beginPath();
+g.moveTo(obstacle,205);
+g.lineTo(obstacle+11,180);
+g.lineTo(obstacle+22,205);
+g.fill();
+
+g.fillStyle = "white";
+g.font = "15px system-ui";
+g.fillText("Score: "+score,12,24);
+
+if(dead){
+
+g.fillText("Game over",115,100);
+
+if(!manual) resetGame();
+
+}
+
+}
+
+requestAnimationFrame(frame);
+
+render();
+
+</script>
+</body>
+</html>
